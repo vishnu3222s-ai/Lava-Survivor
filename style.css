@@ -1,0 +1,135 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #10101c;
+    color: white;
+    font-family: Arial, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 15px;
+}
+
+.game-container {
+    width: 100%;
+    max-width: 950px;
+    text-align: center;
+}
+
+header {
+    margin-bottom: 15px;
+}
+
+h1 {
+    color: #ff6b22;
+    margin-bottom: 15px;
+    font-size: 32px;
+}
+
+.stats {
+    display: flex;
+    justify-content: space-around;
+    gap: 10px;
+    background: #252538;
+    padding: 15px;
+    border-radius: 10px;
+    font-size: 17px;
+}
+
+.canvas-container {
+    position: relative;
+    margin: 15px 0;
+}
+
+canvas {
+    width: 100%;
+    display: block;
+    background: #17172b;
+    border: 3px solid #ff702b;
+    border-radius: 12px;
+}
+
+#gameOverlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.82);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 20px;
+    padding: 15px;
+    border-radius: 12px;
+}
+
+#gameOverlay h2 {
+    color: #ff702b;
+    font-size: 35px;
+}
+
+#gameOverlay p {
+    font-size: 17px;
+}
+
+button {
+    border: none;
+    padding: 13px 25px;
+    border-radius: 8px;
+    background: #ff702b;
+    color: white;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #e84c17;
+}
+
+.controls {
+    display: flex;
+    justify-content: center;
+    gap: 25px;
+    margin: 15px 0;
+}
+
+.controls button {
+    min-width: 85px;
+    font-size: 20px;
+    touch-action: none;
+    user-select: none;
+}
+
+#restartBtn {
+    background: #34344e;
+    margin-top: 5px;
+}
+
+.instructions {
+    color: #aaa;
+    margin-top: 15px;
+    font-size: 14px;
+}
+
+@media(max-width: 600px) {
+    h1 {
+        font-size: 24px;
+    }
+
+    .stats {
+        font-size: 13px;
+    }
+
+    #gameOverlay h2 {
+        font-size: 25px;
+    }
+
+    #gameOverlay p {
+        font-size: 13px;
+    }
+}

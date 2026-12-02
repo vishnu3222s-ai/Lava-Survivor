@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>G0151 - Lava Survival</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div class="game-container">
+        <header>
+            <h1>🔥 LAVA SURVIVAL</h1>
+            <div class="stats">
+                <span>Score: <b id="score">0</b></span>
+                <span>Time: <b id="timer">0</b>s</span>
+                <span>Level: <b id="level">1</b></span>
+            </div>
+        </header>
+
+        <div class="canvas-container">
+            <canvas id="gameCanvas" width="900" height="550"></canvas>
+
+            <div id="gameOverlay">
+                <h2 id="overlayTitle">LAVA SURVIVAL</h2>
+                <p id="overlayMessage">Jump across platforms and escape the rising lava!</p>
+                <button id="startBtn">START GAME</button>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button id="leftBtn">◀</button>
+            <button id="jumpBtn">⬆ JUMP</button>
+            <button id="rightBtn">▶</button>
+        </div>
+
+        <button id="restartBtn">RESTART GAME</button>
+
+        <p class="instructions">
+            Keyboard: A / D or Arrow Keys to Move | SPACE to Jump
+        </p>
+    </div>
+
+    <script src="game.js"></script>
+</body>
+</html>
