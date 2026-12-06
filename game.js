@@ -29,6 +29,15 @@ const player = {
   airborne: false,
 };
 
+const heldKeys = new Set();
+const movementKeys = new Set(["KeyA", "KeyD", "ArrowLeft", "ArrowRight"]);
+const jumpKeys = new Set(["KeyW", "ArrowUp", "Space"]);
+const moveSpeed = 220;
+const gravity = 1100;
+const jumpSpeed = 420;
+const groundY = canvas.height - 76;
+let jumpRequested = false;
+
 let state = GameState.START;
 let stateTime = 0;
 let lastFrameTime = null;
@@ -44,16 +53,12 @@ function transitionTo(nextState) {
 }
 
 function handleInput(event) {
-  if (event.type === "keydown" && event.key === "Escape") {
+  if (event.type === "keydown" && event.key === "Escape" && !event.repeat) {
     transitionTo(GameState.LOSE);
     return;
   }
 
-  if (
-    event.type === "keydown" &&
-    event.key !== "Enter" &&
-    event.code !== "Space"
-  ) {
+  if (event.type === "keydown" && (event.key !== "Enter" || event.repeat)) {
     return;
   }
 
@@ -68,8 +73,66 @@ function handleInput(event) {
   }
 }
 
+function handleKeyDown(event) {
+  if (movementKeys.has(event.code) || jumpKeys.has(event.code)) {
+    event.preventDefault();
+    if (
+      !heldKeys.has(event.code) &&
+      jumpKeys.has(event.code) &&
+      (state === GameState.LEVEL_1 || state === GameState.LEVEL_2)
+    ) {
+      jumpRequested = true;
+    }
+    heldKeys.add(event.code);
+    return;
+  }
+
+  handleInput(event);
+}
+
+function handleKeyUp(event) {
+  heldKeys.delete(event.code);
+}
+
+function clearHeldKeys() {
+  heldKeys.clear();
+  jumpRequested = false;
+}
+
 function update(frameDelta) {
   stateTime += frameDelta;
+
+  if (state !== GameState.LEVEL_1 && state !== GameState.LEVEL_2) {
+    player.velocity.x = 0;
+    return;
+  }
+
+  const movingLeft = heldKeys.has("KeyA") || heldKeys.has("ArrowLeft");
+  const movingRight = heldKeys.has("KeyD") || heldKeys.has("ArrowRight");
+  player.velocity.x = (Number(movingRight) - Number(movingLeft)) * moveSpeed;
+
+  if (jumpRequested && player.grounded) {
+    player.velocity.y = -jumpSpeed;
+    player.grounded = false;
+    player.airborne = true;
+  }
+  jumpRequested = false;
+
+  player.position.x += player.velocity.x * frameDelta;
+  player.position.y += player.velocity.y * frameDelta;
+  player.velocity.y += gravity * frameDelta;
+
+  const minX = 60;
+  const maxX = canvas.width - minX - player.size.width;
+  player.position.x = Math.max(minX, Math.min(maxX, player.position.x));
+
+  const floor = groundY - player.size.height;
+  if (player.position.y >= floor) {
+    player.position.y = floor;
+    player.velocity.y = 0;
+    player.grounded = true;
+    player.airborne = false;
+  }
 }
 
 function drawWall(points, color) {
@@ -251,6 +314,8 @@ function frame(timestamp) {
   requestAnimationFrame(frame);
 }
 
-document.addEventListener("keydown", handleInput);
+document.addEventListener("keydown", handleKeyDown);
+document.addEventListener("keyup", handleKeyUp);
+window.addEventListener("blur", clearHeldKeys);
 canvas.addEventListener("click", handleInput);
 requestAnimationFrame(frame);
