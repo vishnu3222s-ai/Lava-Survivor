@@ -32,7 +32,7 @@ const player = {
 const lava = {
   initialSurfaceY: canvas.height - 20,
   surfaceY: canvas.height - 20,
-  riseSpeed: 8,
+  riseSpeed: 2,
   elapsed: 0,
 };
 
@@ -51,12 +51,13 @@ const PlatformType = Object.freeze({
 });
 const platforms = [
   { id: "ground", type: PlatformType.STATIC, x: 56, y: groundY, width: 248, height: 12 },
-  { id: "ledge-1", type: PlatformType.STATIC, x: 72, y: 500, width: 96, height: 10 },
-  { id: "ledge-2", type: PlatformType.ONE_WAY, x: 192, y: 436, width: 96, height: 10 },
-  { id: "ledge-3", type: PlatformType.ONE_WAY, x: 72, y: 372, width: 96, height: 10 },
-  { id: "ledge-4", type: PlatformType.ONE_WAY, x: 192, y: 308, width: 96, height: 10 },
-  { id: "ledge-5", type: PlatformType.ONE_WAY, x: 72, y: 244, width: 96, height: 10 },
-  { id: "ledge-6", type: PlatformType.ONE_WAY, x: 192, y: 180, width: 96, height: 10 },
+  { id: "ledge-1", type: PlatformType.ONE_WAY, x: 64, y: 508, width: 150, height: 10 },
+  { id: "ledge-2", type: PlatformType.ONE_WAY, x: 146, y: 452, width: 150, height: 10 },
+  { id: "ledge-3", type: PlatformType.ONE_WAY, x: 64, y: 396, width: 150, height: 10 },
+  { id: "ledge-4", type: PlatformType.ONE_WAY, x: 146, y: 340, width: 150, height: 10 },
+  { id: "ledge-5", type: PlatformType.ONE_WAY, x: 64, y: 284, width: 150, height: 10 },
+  { id: "ledge-6", type: PlatformType.ONE_WAY, x: 146, y: 228, width: 150, height: 10 },
+  { id: "ledge-7", type: PlatformType.ONE_WAY, x: 64, y: 172, width: 150, height: 10 },
   { id: "summit", type: PlatformType.GOAL, x: 124, y: 116, width: 112, height: 12 },
 ];
 const dropThroughKeys = new Set(["KeyS", "ArrowDown"]);
