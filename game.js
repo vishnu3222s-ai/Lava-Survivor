@@ -29,10 +29,13 @@ const player = {
   airborne: false,
 };
 
+const level1LavaRiseSpeed = 2;
+const level2LavaRiseSpeed = 14;
+const level2Duration = 25;
 const lava = {
   initialSurfaceY: canvas.height - 20,
   surfaceY: canvas.height - 20,
-  riseSpeed: 2,
+  riseSpeed: level1LavaRiseSpeed,
   elapsed: 0,
 };
 
@@ -79,6 +82,7 @@ let jumpRequested = false;
 let dropRequested = false;
 let dropThroughTimer = 0;
 let standingPlatform = platforms[0];
+let level2TimeRemaining = level2Duration;
 
 let state = GameState.START;
 let stateTime = 0;
@@ -97,7 +101,9 @@ function resetPlayer() {
   dropRequested = false;
   dropThroughTimer = 0;
   lava.surfaceY = lava.initialSurfaceY;
+  lava.riseSpeed = level1LavaRiseSpeed;
   lava.elapsed = 0;
+  level2TimeRemaining = level2Duration;
   for (const block of movingBlocks) {
     block.x = block.initialX;
     block.direction = 1;
@@ -112,6 +118,12 @@ function transitionTo(nextState) {
 
   state = nextState;
   stateTime = 0;
+  if (nextState === GameState.LEVEL_2) {
+    level2TimeRemaining = level2Duration;
+    lava.riseSpeed = level2LavaRiseSpeed;
+  } else if (nextState === GameState.LEVEL_1 || nextState === GameState.START) {
+    lava.riseSpeed = level1LavaRiseSpeed;
+  }
 }
 
 function handleInput(event) {
@@ -129,7 +141,7 @@ function handleInput(event) {
   } else if (state === GameState.LEVEL_1) {
     transitionTo(GameState.LEVEL_2);
   } else if (state === GameState.LEVEL_2) {
-    transitionTo(GameState.WIN);
+    return;
   } else {
     resetPlayer();
     transitionTo(GameState.START);
@@ -312,7 +324,12 @@ function update(frameDelta) {
   lava.surfaceY -= lava.riseSpeed * frameDelta;
   lava.elapsed += frameDelta;
   if (state === GameState.LEVEL_2) {
+    level2TimeRemaining = Math.max(0, level2TimeRemaining - frameDelta);
     updateMovingBlocks(frameDelta);
+    if (level2TimeRemaining === 0) {
+      transitionTo(GameState.LOSE);
+      return;
+    }
   }
 
   const movingLeft = heldKeys.has("KeyA") || heldKeys.has("ArrowLeft");
@@ -629,6 +646,20 @@ function render() {
   drawMovingBlocks();
   drawPlayer();
   drawLava();
+
+  if (state === GameState.LEVEL_2) {
+    context.save();
+    context.textAlign = "center";
+    context.font = "bold 16px system-ui, sans-serif";
+    context.fillStyle = level2TimeRemaining <= 10 ? "#ff7652" : "#ffe1b5";
+    context.fillText(
+      `TIME ${Math.ceil(level2TimeRemaining)}s`,
+      canvas.width / 2,
+      34,
+    );
+    context.restore();
+  }
+
   context.textAlign = "center";
   context.fillStyle = "#fff";
   context.font = "bold 28px system-ui, sans-serif";
@@ -641,7 +672,9 @@ function render() {
     ? "Press Enter to restart"
     : state === GameState.START
       ? "Press Enter to begin"
-      : "Press Enter to continue";
+      : state === GameState.LEVEL_1
+        ? "Press Enter for Level 2"
+        : "Reach the summit before time runs out";
   context.fillText(prompt, canvas.width / 2, canvas.height / 2 + 36);
   context.font = "11px system-ui, sans-serif";
   context.fillStyle = "rgba(255, 255, 255, 0.75)";
