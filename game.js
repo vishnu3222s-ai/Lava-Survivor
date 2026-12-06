@@ -64,13 +64,105 @@ function update(frameDelta) {
   stateTime += frameDelta;
 }
 
+function drawWall(points, color) {
+  context.beginPath();
+  context.moveTo(points[0][0], points[0][1]);
+  for (let index = 1; index < points.length; index += 1) {
+    context.lineTo(points[index][0], points[index][1]);
+  }
+  context.closePath();
+  context.fillStyle = color;
+  context.fill();
+}
+
+function drawCavern() {
+  const background = context.createLinearGradient(0, 0, 0, canvas.height);
+  background.addColorStop(0, "#17141b");
+  background.addColorStop(0.48, "#090d13");
+  background.addColorStop(1, "#241015");
+  context.fillStyle = background;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+
+  drawWall(
+    [[0, 0], [84, 0], [67, 82], [76, 158], [55, 246], [68, 332], [53, 420], [65, 518], [54, 640], [0, 640]],
+    "#211b20",
+  );
+  drawWall(
+    [[360, 0], [276, 0], [293, 82], [284, 158], [305, 246], [292, 332], [307, 420], [295, 518], [306, 640], [360, 640]],
+    "#211b20",
+  );
+
+  const rockFacets = [
+    { points: [[0, 0], [84, 0], [58, 112], [0, 158]], color: "#30252a" },
+    { points: [[0, 158], [58, 112], [76, 246], [0, 310]], color: "#19181e" },
+    { points: [[0, 310], [76, 246], [53, 420], [0, 475]], color: "#2a2024" },
+    { points: [[0, 475], [53, 420], [65, 518], [54, 640], [0, 640]], color: "#18171d" },
+    { points: [[360, 0], [276, 0], [302, 112], [360, 158]], color: "#30252a" },
+    { points: [[360, 158], [302, 112], [284, 246], [360, 310]], color: "#19181e" },
+    { points: [[360, 310], [284, 246], [307, 420], [360, 475]], color: "#2a2024" },
+    { points: [[360, 475], [307, 420], [295, 518], [306, 640], [360, 640]], color: "#18171d" },
+  ];
+  for (const facet of rockFacets) {
+    drawWall(facet.points, facet.color);
+  }
+
+  context.save();
+  context.beginPath();
+  context.moveTo(180, 84);
+  context.lineTo(56, 640);
+  context.lineTo(304, 640);
+  context.closePath();
+  context.clip();
+
+  context.strokeStyle = "rgba(255, 119, 70, 0.13)";
+  context.lineWidth = 1;
+  const gridBottom = canvas.height;
+  for (const x of [56, 87, 118, 149, 180, 211, 242, 273, 304]) {
+    context.beginPath();
+    context.moveTo(180, 84);
+    context.lineTo(x, gridBottom);
+    context.stroke();
+  }
+
+  for (const progress of [0.04, 0.09, 0.16, 0.25, 0.36, 0.49, 0.64, 0.81, 1]) {
+    const y = 84 + (gridBottom - 84) * progress * progress;
+    const halfWidth = 124 * progress * progress;
+    context.beginPath();
+    context.moveTo(180 - halfWidth, y);
+    context.lineTo(180 + halfWidth, y);
+    context.stroke();
+  }
+  context.restore();
+
+  for (const edgeX of [56, 304]) {
+    context.shadowColor = "#ff542e";
+    context.shadowBlur = 12;
+    context.strokeStyle = "rgba(255, 84, 46, 0.65)";
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(edgeX, 0);
+    context.lineTo(edgeX, canvas.height);
+    context.stroke();
+  }
+  context.shadowBlur = 0;
+  context.strokeStyle = "rgba(255, 210, 145, 0.78)";
+  context.lineWidth = 1;
+  context.beginPath();
+  context.moveTo(56, 0);
+  context.lineTo(56, canvas.height);
+  context.moveTo(304, 0);
+  context.lineTo(304, canvas.height);
+  context.stroke();
+}
+
 function render() {
   context.clearRect(0, 0, canvas.width, canvas.height);
-  context.fillStyle = "#222";
-  context.fillRect(0, 0, canvas.width, canvas.height);
+  drawCavern();
   context.textAlign = "center";
   context.fillStyle = "#fff";
   context.font = "bold 28px system-ui, sans-serif";
+  context.shadowColor = "#000";
+  context.shadowBlur = 8;
   context.fillText(state.replace("_", " "), canvas.width / 2, canvas.height / 2);
 
   context.font = "16px system-ui, sans-serif";
@@ -80,6 +172,7 @@ function render() {
       ? "Press Enter to begin"
       : "Press Enter to continue";
   context.fillText(prompt, canvas.width / 2, canvas.height / 2 + 36);
+  context.shadowBlur = 0;
 }
 
 function frame(timestamp) {
