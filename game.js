@@ -21,6 +21,14 @@ if (!context) {
   throw new Error("Unable to initialize the game canvas.");
 }
 
+const player = {
+  position: { x: 166, y: 520 },
+  size: { width: 28, height: 44 },
+  velocity: { x: 0, y: 0 },
+  grounded: true,
+  airborne: false,
+};
+
 let state = GameState.START;
 let stateTime = 0;
 let lastFrameTime = null;
@@ -155,9 +163,66 @@ function drawCavern() {
   context.stroke();
 }
 
+function drawPlayer() {
+  const { x, y } = player.position;
+  const { width, height } = player.size;
+
+  context.save();
+  context.translate(x, y);
+
+  context.fillStyle = "rgba(255, 91, 43, 0.2)";
+  context.shadowColor = "#ff572f";
+  context.shadowBlur = 12;
+  context.beginPath();
+  context.ellipse(width / 2, height + 5, 16, 4, 0, 0, Math.PI * 2);
+  context.fill();
+  context.shadowBlur = 0;
+
+  context.fillStyle = "#15151b";
+  context.fillRect(4, 35, 9, 8);
+  context.fillRect(16, 35, 9, 8);
+  context.fillStyle = "#e75b36";
+  context.fillRect(4, 40, 10, 3);
+  context.fillRect(16, 40, 10, 3);
+
+  context.fillStyle = "#30333b";
+  context.beginPath();
+  context.moveTo(7, 16);
+  context.lineTo(21, 16);
+  context.lineTo(24, 35);
+  context.lineTo(16, 38);
+  context.lineTo(5, 35);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = "#a84230";
+  context.fillRect(3, 19, 5, 13);
+  context.fillRect(20, 19, 5, 13);
+  context.fillStyle = "#f08343";
+  context.fillRect(5, 27, 3, 4);
+  context.fillRect(20, 27, 3, 4);
+
+  context.fillStyle = "#f08343";
+  context.beginPath();
+  context.arc(width / 2, 10, 9, Math.PI, 0);
+  context.lineTo(width / 2 + 9, 12);
+  context.lineTo(width / 2 - 9, 12);
+  context.closePath();
+  context.fill();
+  context.fillStyle = "#24252c";
+  context.fillRect(6, 10, 16, 8);
+  context.fillStyle = "#ffca76";
+  context.fillRect(9, 12, 10, 3);
+
+  context.fillStyle = "#f2a04f";
+  context.fillRect(13, 20, 3, 10);
+  context.restore();
+}
+
 function render() {
   context.clearRect(0, 0, canvas.width, canvas.height);
   drawCavern();
+  drawPlayer();
   context.textAlign = "center";
   context.fillStyle = "#fff";
   context.font = "bold 28px system-ui, sans-serif";
