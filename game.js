@@ -60,6 +60,20 @@ const platforms = [
   { id: "ledge-7", type: PlatformType.ONE_WAY, x: 64, y: 172, width: 150, height: 10 },
   { id: "summit", type: PlatformType.GOAL, x: 124, y: 116, width: 112, height: 12 },
 ];
+const movingBlocks = [
+  {
+    id: "swinging-stone",
+    initialX: 112,
+    x: 112,
+    y: 250,
+    width: 42,
+    height: 24,
+    minX: 112,
+    maxX: 206,
+    speed: 72,
+    direction: 1,
+  },
+];
 const dropThroughKeys = new Set(["KeyS", "ArrowDown"]);
 let jumpRequested = false;
 let dropRequested = false;
@@ -84,6 +98,10 @@ function resetPlayer() {
   dropThroughTimer = 0;
   lava.surfaceY = lava.initialSurfaceY;
   lava.elapsed = 0;
+  for (const block of movingBlocks) {
+    block.x = block.initialX;
+    block.direction = 1;
+  }
   heldKeys.clear();
 }
 
@@ -259,6 +277,30 @@ function resolvePlatformCollisions(previousPosition) {
   }
 }
 
+function updateMovingBlocks(frameDelta) {
+  for (const block of movingBlocks) {
+    const nextX = block.x + block.speed * block.direction * frameDelta;
+    if (nextX > block.maxX) {
+      block.x = block.maxX;
+      block.direction = -1;
+    } else if (nextX < block.minX) {
+      block.x = block.minX;
+      block.direction = 1;
+    } else {
+      block.x = nextX;
+    }
+  }
+}
+
+function playerIntersectsMovingBlock() {
+  return movingBlocks.some((block) =>
+    player.position.x < block.x + block.width &&
+    player.position.x + player.size.width > block.x &&
+    player.position.y < block.y + block.height &&
+    player.position.y + player.size.height > block.y
+  );
+}
+
 function update(frameDelta) {
   stateTime += frameDelta;
 
@@ -269,6 +311,9 @@ function update(frameDelta) {
 
   lava.surfaceY -= lava.riseSpeed * frameDelta;
   lava.elapsed += frameDelta;
+  if (state === GameState.LEVEL_2) {
+    updateMovingBlocks(frameDelta);
+  }
 
   const movingLeft = heldKeys.has("KeyA") || heldKeys.has("ArrowLeft");
   const movingRight = heldKeys.has("KeyD") || heldKeys.has("ArrowRight");
@@ -311,6 +356,11 @@ function update(frameDelta) {
   player.position.x = Math.max(minX, Math.min(maxX, player.position.x));
 
   if (playerIntersectsLava()) {
+    transitionTo(GameState.LOSE);
+    return;
+  }
+
+  if (state === GameState.LEVEL_2 && playerIntersectsMovingBlock()) {
     transitionTo(GameState.LOSE);
     return;
   }
@@ -422,6 +472,41 @@ function drawPlatforms() {
     context.fillRect(platform.x, platform.y, platform.width, platform.height);
     context.fillStyle = isGoal ? "#ffc56b" : isOneWay ? "#e68a50" : "#a86a4c";
     context.fillRect(platform.x, platform.y, platform.width, 3);
+    context.restore();
+  }
+}
+
+function drawMovingBlocks() {
+  if (state !== GameState.LEVEL_2) {
+    return;
+  }
+
+  for (const block of movingBlocks) {
+    const stone = context.createLinearGradient(block.x, block.y, block.x, block.y + block.height);
+    stone.addColorStop(0, "#82746c");
+    stone.addColorStop(0.18, "#4d4749");
+    stone.addColorStop(1, "#292930");
+
+    context.save();
+    context.shadowColor = "rgba(255, 91, 48, 0.55)";
+    context.shadowBlur = 9;
+    context.fillStyle = stone;
+    context.fillRect(block.x, block.y, block.width, block.height);
+    context.shadowBlur = 0;
+    context.strokeStyle = "#bba18a";
+    context.lineWidth = 2;
+    context.strokeRect(block.x + 1, block.y + 1, block.width - 2, block.height - 2);
+
+    context.strokeStyle = "#201e25";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(block.x + 12, block.y + 3);
+    context.lineTo(block.x + 17, block.y + 10);
+    context.lineTo(block.x + 13, block.y + 17);
+    context.moveTo(block.x + 29, block.y + 5);
+    context.lineTo(block.x + 25, block.y + 12);
+    context.lineTo(block.x + 31, block.y + 19);
+    context.stroke();
     context.restore();
   }
 }
@@ -541,6 +626,7 @@ function render() {
   context.clearRect(0, 0, canvas.width, canvas.height);
   drawCavern();
   drawPlatforms();
+  drawMovingBlocks();
   drawPlayer();
   drawLava();
   context.textAlign = "center";
