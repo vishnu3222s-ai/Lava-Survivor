@@ -1,0 +1,37 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: #111;
+  color: #fff;
+  font-family: system-ui, sans-serif;
+}
+
+.game-screen {
+  display: grid;
+  min-height: 100vh;
+  min-height: 100dvh;
+  place-items: center;
+  overflow: hidden;
+}
+
+.game-canvas {
+  display: block;
+  width: min(100vw, 56.25dvh);
+  height: auto;
+  max-height: 100dvh;
+  aspect-ratio: 9 / 16;
+  background: #222;
+}
