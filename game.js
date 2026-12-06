@@ -40,6 +40,20 @@ const lava = {
   riseSpeed: level1LavaRiseSpeed,
   elapsed: 0,
 };
+const lavaBubbles = Array.from({ length: 10 }, (_, index) => {
+  const initialDepth = 4 + (index * 17) % 42;
+  return {
+    x: 70 + (index * 43) % 220,
+    depth: initialDepth,
+    initialDepth,
+    speed: 12 + (index % 4) * 4,
+    radius: 2 + (index % 3),
+    phase: index * 0.9,
+  };
+});
+const visualParticles = [];
+const screenShake = { remaining: 0, duration: 0.45, intensity: 8 };
+let emberSpawnTimer = 0;
 
 const heldKeys = new Set();
 const movementKeys = new Set(["KeyA", "KeyD", "ArrowLeft", "ArrowRight"]);
@@ -124,6 +138,12 @@ function resetPlayer(startPlatform = level1Platforms[0]) {
   dropThroughTimer = 0;
   maxAltitude = 0;
   survivalTime = 0;
+  visualParticles.length = 0;
+  emberSpawnTimer = 0;
+  screenShake.remaining = 0;
+  for (const bubble of lavaBubbles) {
+    bubble.depth = bubble.initialDepth;
+  }
   lava.surfaceY = lava.initialSurfaceY;
   lava.riseSpeed = level1LavaRiseSpeed;
   lava.elapsed = 0;
@@ -253,12 +273,19 @@ function clearHeldKeys() {
   dropRequested = false;
 }
 
-function landOnPlatform(platform) {
+function landOnPlatform(platform, wasGrounded) {
   player.position.y = platform.y - player.size.height;
   player.velocity.y = 0;
   player.grounded = true;
   player.airborne = false;
   standingPlatform = platform;
+
+  if (!wasGrounded) {
+    spawnDustPuff(
+      player.position.x + player.size.width / 2,
+      platform.y,
+    );
+  }
 
   if (platform.type === PlatformType.GOAL) {
     transitionTo(GameState.WIN);
@@ -294,7 +321,7 @@ function getLandingContact(previousPosition, platform) {
   return overlapsAtImpact ? impactX : null;
 }
 
-function resolvePlatformCollisions(previousPosition) {
+function resolvePlatformCollisions(previousPosition, wasGrounded) {
   const previousTop = previousPosition.y;
   const currentTop = player.position.y;
 
@@ -312,7 +339,7 @@ function resolvePlatformCollisions(previousPosition) {
         ) {
           player.position.x = landingX;
         }
-        landOnPlatform(platform);
+        landOnPlatform(platform, wasGrounded);
         return;
       }
       continue;
@@ -325,7 +352,7 @@ function resolvePlatformCollisions(previousPosition) {
       ) {
         player.position.x = landingX;
       }
-      landOnPlatform(platform);
+      landOnPlatform(platform, wasGrounded);
       return;
     }
 
@@ -380,8 +407,66 @@ function playerIntersectsMovingBlock() {
   );
 }
 
+function spawnDustPuff(x, y) {
+  for (let index = 0; index < 7; index += 1) {
+    const lifetime = 0.28 + Math.random() * 0.16;
+    visualParticles.push({
+      type: "dust",
+      x,
+      y,
+      vx: (Math.random() - 0.5) * 100,
+      vy: -25 - Math.random() * 55,
+      life: lifetime,
+      maxLife: lifetime,
+      size: 2 + Math.random() * 3,
+    });
+  }
+}
+
+function updateVisualEffects(frameDelta) {
+  lava.elapsed += frameDelta;
+  for (const bubble of lavaBubbles) {
+    bubble.depth -= bubble.speed * frameDelta;
+    if (bubble.depth <= 1) {
+      bubble.depth = 34 + Math.random() * 30;
+    }
+  }
+
+  screenShake.remaining = Math.max(0, screenShake.remaining - frameDelta);
+  emberSpawnTimer += frameDelta;
+  while (emberSpawnTimer >= 0.14) {
+    emberSpawnTimer -= 0.14;
+    const x = 68 + Math.random() * 224;
+    const lifetime = 1.4 + Math.random() * 1.4;
+    visualParticles.push({
+      type: "ember",
+      x,
+      y: getLavaSurfaceY(x),
+      vx: (Math.random() - 0.5) * 16,
+      vy: -24 - Math.random() * 38,
+      life: lifetime,
+      maxLife: lifetime,
+      size: 1.5 + Math.random() * 2,
+    });
+  }
+
+  for (let index = visualParticles.length - 1; index >= 0; index -= 1) {
+    const particle = visualParticles[index];
+    particle.life -= frameDelta;
+    if (particle.life <= 0) {
+      visualParticles.splice(index, 1);
+      continue;
+    }
+    particle.x += particle.vx * frameDelta;
+    particle.y += particle.vy * frameDelta;
+    particle.vy += (particle.type === "dust" ? 150 : -5) * frameDelta;
+    particle.vx *= Math.max(0, 1 - frameDelta * 0.7);
+  }
+}
+
 function update(frameDelta) {
   stateTime += frameDelta;
+  updateVisualEffects(frameDelta);
 
   if (state !== GameState.LEVEL_1 && state !== GameState.LEVEL_2) {
     player.velocity.x = 0;
@@ -390,7 +475,6 @@ function update(frameDelta) {
 
   survivalTime += frameDelta;
   lava.surfaceY -= lava.riseSpeed * frameDelta;
-  lava.elapsed += frameDelta;
   if (state === GameState.LEVEL_2) {
     level2TimeRemaining = Math.max(0, level2TimeRemaining - frameDelta);
     updateMovingBlocks(frameDelta);
@@ -405,7 +489,12 @@ function update(frameDelta) {
   player.velocity.x = (Number(movingRight) - Number(movingLeft)) * moveSpeed;
 
   const previousPosition = { ...player.position };
+  const wasGrounded = player.grounded;
   if (jumpRequested && player.grounded) {
+    spawnDustPuff(
+      player.position.x + player.size.width / 2,
+      player.position.y + player.size.height,
+    );
     player.velocity.y = -(
       state === GameState.LEVEL_2 ? level2JumpSpeed : level1JumpSpeed
     );
@@ -443,6 +532,7 @@ function update(frameDelta) {
   player.position.x = Math.max(minX, Math.min(maxX, player.position.x));
 
   if (playerIntersectsLava()) {
+    screenShake.remaining = screenShake.duration;
     transitionTo(GameState.LOSE);
     return;
   }
@@ -452,7 +542,7 @@ function update(frameDelta) {
     return;
   }
 
-  resolvePlatformCollisions(previousPosition);
+  resolvePlatformCollisions(previousPosition, wasGrounded);
   const altitude = Math.max(
     0,
     groundY - player.position.y - player.size.height,
@@ -606,7 +696,8 @@ function drawMovingBlocks() {
 function getLavaSurfaceY(x) {
   return lava.surfaceY +
     Math.sin(x * 0.035 + lava.elapsed * 2.2) * 3 +
-    Math.sin(x * 0.075 - lava.elapsed * 1.4) * 1.5;
+    Math.sin(x * 0.075 - lava.elapsed * 1.4) * 1.5 +
+    Math.sin(x * 0.13 + lava.elapsed * 4.1) * 1.2;
 }
 
 function getLavaClearance() {
@@ -627,10 +718,10 @@ function playerIntersectsLava() {
 }
 
 function drawLava() {
-  const traceSurface = () => {
+  const traceSurface = (offset = 0) => {
     context.beginPath();
     for (let x = 0; x <= canvas.width; x += 12) {
-      const y = getLavaSurfaceY(x);
+      const y = getLavaSurfaceY(x) + offset;
       if (x === 0) {
         context.moveTo(x, y);
       } else {
@@ -653,12 +744,91 @@ function drawLava() {
   context.fillStyle = glow;
   context.fill();
 
+  for (const bubble of lavaBubbles) {
+    const surfaceY = getLavaSurfaceY(bubble.x);
+    const y = surfaceY + bubble.depth;
+    if (y >= canvas.height - bubble.radius) {
+      continue;
+    }
+
+    const alpha = Math.max(0.18, 1 - bubble.depth / 72);
+    context.globalAlpha = alpha;
+    context.beginPath();
+    context.ellipse(
+      bubble.x + Math.sin(lava.elapsed * 1.8 + bubble.phase) * 2,
+      y,
+      bubble.radius,
+      bubble.radius * 1.25,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    context.fillStyle = "rgba(255, 180, 82, 0.28)";
+    context.fill();
+    context.strokeStyle = "rgba(255, 218, 145, 0.8)";
+    context.lineWidth = 1;
+    context.stroke();
+    context.beginPath();
+    context.arc(
+      bubble.x - bubble.radius * 0.3,
+      y - bubble.radius * 0.35,
+      Math.max(0.7, bubble.radius * 0.25),
+      0,
+      Math.PI * 2,
+    );
+    context.fillStyle = "#fff0bc";
+    context.fill();
+  }
+  context.globalAlpha = 1;
+
+  traceSurface(5);
+  context.strokeStyle = "rgba(255, 190, 96, 0.42)";
+  context.lineWidth = 1;
+  context.stroke();
+
   traceSurface();
   context.strokeStyle = "#ffb65c";
   context.lineWidth = 2;
   context.shadowColor = "#ff542e";
   context.shadowBlur = 16;
   context.stroke();
+  context.restore();
+}
+
+function drawVisualEffects() {
+  context.save();
+  for (const particle of visualParticles) {
+    const alpha = Math.min(1, particle.life / particle.maxLife);
+    context.globalAlpha = alpha;
+    context.beginPath();
+    if (particle.type === "ember") {
+      context.shadowColor = "#ff6b35";
+      context.shadowBlur = 9;
+      context.fillStyle = "#ffb85b";
+      context.ellipse(
+        particle.x,
+        particle.y,
+        particle.size * 0.65,
+        particle.size * 1.5,
+        0,
+        0,
+        Math.PI * 2,
+      );
+    } else {
+      context.shadowBlur = 0;
+      context.fillStyle = "rgba(186, 158, 139, 0.62)";
+      context.ellipse(
+        particle.x,
+        particle.y,
+        particle.size * (1.3 - alpha * 0.3),
+        particle.size * 0.75,
+        0,
+        0,
+        Math.PI * 2,
+      );
+    }
+    context.fill();
+  }
   context.restore();
 }
 
@@ -786,11 +956,22 @@ function drawHud() {
 
 function render() {
   context.clearRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = "#090d13";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+
+  const shakeProgress = screenShake.remaining / screenShake.duration;
+  const shakeDistance = screenShake.intensity * shakeProgress;
+  context.save();
+  context.translate(
+    (Math.random() * 2 - 1) * shakeDistance,
+    (Math.random() * 2 - 1) * shakeDistance,
+  );
   drawCavern();
   drawPlatforms();
   drawMovingBlocks();
-  drawPlayer();
   drawLava();
+  drawVisualEffects();
+  drawPlayer();
   drawHud();
 
   context.textAlign = "center";
@@ -817,6 +998,7 @@ function render() {
     canvas.height / 2 + 62,
   );
   context.shadowBlur = 0;
+  context.restore();
 }
 
 function frame(timestamp) {
