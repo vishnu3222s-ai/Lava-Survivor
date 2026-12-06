@@ -10,7 +10,7 @@ const transitions = {
   [GameState.START]: [GameState.LEVEL_1],
   [GameState.LEVEL_1]: [GameState.LEVEL_2, GameState.WIN, GameState.LOSE, GameState.START],
   [GameState.LEVEL_2]: [GameState.WIN, GameState.LOSE, GameState.START],
-  [GameState.WIN]: [GameState.START],
+  [GameState.WIN]: [GameState.START, GameState.LEVEL_2],
   [GameState.LOSE]: [GameState.START],
 };
 
@@ -110,6 +110,7 @@ const movingBlocks = [
   },
 ];
 const restartButton = { x: 260, y: 10, width: 90, height: 40 };
+const terminalActionButton = { x: 60, y: 370, width: 240, height: 46 };
 const dropThroughKeys = new Set(["KeyS", "ArrowDown"]);
 let jumpRequested = false;
 let dropRequested = false;
@@ -120,6 +121,7 @@ let maxAltitude = 0;
 let survivalTime = 0;
 let currentLevel = GameState.LEVEL_1;
 let restartHovered = false;
+let terminalActionHovered = false;
 
 let state = GameState.START;
 let stateTime = 0;
@@ -327,6 +329,7 @@ function restartRun() {
   if (state !== GameState.START) {
     transitionTo(GameState.START);
   }
+  transitionTo(GameState.LEVEL_1);
 }
 
 function getCanvasPoint(event) {
@@ -346,18 +349,45 @@ function isRestartButtonAt(point) {
   );
 }
 
+function isTerminalActionAt(point) {
+  const isTerminalState = state === GameState.WIN || state === GameState.LOSE;
+  return (
+    isTerminalState &&
+    point.x >= terminalActionButton.x &&
+    point.x <= terminalActionButton.x + terminalActionButton.width &&
+    point.y >= terminalActionButton.y &&
+    point.y <= terminalActionButton.y + terminalActionButton.height
+  );
+}
+
 function handleCanvasClick(event) {
   initializeAudio();
-  if (isRestartButtonAt(getCanvasPoint(event))) {
+  const point = getCanvasPoint(event);
+  if (isTerminalActionAt(point)) {
+    if (state === GameState.WIN && currentLevel === GameState.LEVEL_1) {
+      transitionTo(GameState.LEVEL_2);
+    } else {
+      restartRun();
+    }
+    return;
+  }
+  if (isRestartButtonAt(point)) {
     restartRun();
+    return;
+  }
+  if (state === GameState.WIN || state === GameState.LOSE) {
     return;
   }
   handleInput(event);
 }
 
 function handleCanvasPointerMove(event) {
-  restartHovered = isRestartButtonAt(getCanvasPoint(event));
-  canvas.style.cursor = restartHovered ? "pointer" : "default";
+  const point = getCanvasPoint(event);
+  restartHovered = isRestartButtonAt(point);
+  terminalActionHovered = isTerminalActionAt(point);
+  canvas.style.cursor = restartHovered || terminalActionHovered
+    ? "pointer"
+    : "default";
 }
 
 function handleInput(event) {
@@ -376,14 +406,19 @@ function handleInput(event) {
     transitionTo(GameState.LEVEL_2);
   } else if (state === GameState.LEVEL_2) {
     return;
+  } else if (state === GameState.WIN && currentLevel === GameState.LEVEL_1) {
+    transitionTo(GameState.LEVEL_2);
   } else {
-    resetPlayer();
-    transitionTo(GameState.START);
+    restartRun();
   }
 }
 
 function handleKeyDown(event) {
   initializeAudio();
+  if (event.code === "KeyR" && !event.repeat) {
+    restartRun();
+    return;
+  }
   if (
     movementKeys.has(event.code) ||
     jumpKeys.has(event.code) ||
@@ -1039,6 +1074,88 @@ function drawPlayer() {
   context.restore();
 }
 
+function formatTime(seconds) {
+  const totalSeconds = Math.floor(seconds);
+  const minutes = Math.floor(totalSeconds / 60);
+  const remainingSeconds = totalSeconds % 60;
+  return minutes > 0
+    ? `${minutes}:${String(remainingSeconds).padStart(2, "0")}`
+    : `${remainingSeconds}s`;
+}
+
+function drawTerminalModal() {
+  const didWin = state === GameState.WIN;
+  const continueToLevel2 = didWin && currentLevel === GameState.LEVEL_1;
+  const panel = { x: 28, y: 202, width: 304, height: 250 };
+
+  context.save();
+  context.fillStyle = "rgba(12, 10, 15, 0.94)";
+  context.strokeStyle = didWin ? "rgba(255, 195, 106, 0.9)" : "rgba(255, 103, 78, 0.85)";
+  context.lineWidth = 2;
+  context.fillRect(panel.x, panel.y, panel.width, panel.height);
+  context.strokeRect(panel.x, panel.y, panel.width, panel.height);
+
+  context.textAlign = "center";
+  context.fillStyle = "#ffe1b5";
+  context.font = "bold 12px system-ui, sans-serif";
+  context.fillText(currentLevel.replace("_", " "), canvas.width / 2, 232);
+  context.fillStyle = didWin ? "#ffc56b" : "#ff7652";
+  context.font = "bold 22px system-ui, sans-serif";
+  context.fillText(
+    didWin
+      ? continueToLevel2 ? "LEVEL 1 COMPLETE" : "SUMMIT REACHED"
+      : "RUN ENDED",
+    canvas.width / 2,
+    268,
+  );
+
+  context.fillStyle = "#fff";
+  context.font = "14px system-ui, sans-serif";
+  context.fillText(
+    `FINAL SCORE  ${Math.floor(maxAltitude)} pts`,
+    canvas.width / 2,
+    312,
+  );
+  context.fillText(
+    `SURVIVAL TIME  ${formatTime(survivalTime)}`,
+    canvas.width / 2,
+    340,
+  );
+
+  context.fillStyle = terminalActionHovered ? "#f28a4b" : "#7f3b35";
+  context.strokeStyle = terminalActionHovered ? "#ffd28c" : "#d37a54";
+  context.fillRect(
+    terminalActionButton.x,
+    terminalActionButton.y,
+    terminalActionButton.width,
+    terminalActionButton.height,
+  );
+  context.strokeRect(
+    terminalActionButton.x,
+    terminalActionButton.y,
+    terminalActionButton.width,
+    terminalActionButton.height,
+  );
+  context.fillStyle = "#fff";
+  context.font = "bold 13px system-ui, sans-serif";
+  context.fillText(
+    continueToLevel2 ? "CONTINUE TO LEVEL 2" : "RESTART (R)",
+    canvas.width / 2,
+    terminalActionButton.y + 28,
+  );
+
+  context.fillStyle = "rgba(255, 255, 255, 0.75)";
+  context.font = "11px system-ui, sans-serif";
+  context.fillText(
+    continueToLevel2
+      ? "ENTER: Continue   |   R: Restart"
+      : "PRESS R OR ENTER TO RESTART",
+    canvas.width / 2,
+    438,
+  );
+  context.restore();
+}
+
 function drawHud() {
   context.save();
   context.fillStyle = "rgba(14, 12, 18, 0.88)";
@@ -1125,30 +1242,32 @@ function render() {
   drawPlayer();
   drawHud();
 
-  context.textAlign = "center";
-  context.fillStyle = "#fff";
-  context.font = "bold 28px system-ui, sans-serif";
-  context.shadowColor = "#000";
-  context.shadowBlur = 8;
-  context.fillText(state.replace("_", " "), canvas.width / 2, canvas.height / 2);
+  if (state === GameState.WIN || state === GameState.LOSE) {
+    drawTerminalModal();
+  } else {
+    context.textAlign = "center";
+    context.fillStyle = "#fff";
+    context.font = "bold 28px system-ui, sans-serif";
+    context.shadowColor = "#000";
+    context.shadowBlur = 8;
+    context.fillText(state.replace("_", " "), canvas.width / 2, canvas.height / 2);
 
-  context.font = "16px system-ui, sans-serif";
-  const prompt = state === GameState.LOSE || state === GameState.WIN
-    ? "Press Enter to restart"
-    : state === GameState.START
+    context.font = "16px system-ui, sans-serif";
+    const prompt = state === GameState.START
       ? "Press Enter to begin"
       : state === GameState.LEVEL_1
         ? "Press Enter for Level 2"
         : "Reach the summit before time runs out";
-  context.fillText(prompt, canvas.width / 2, canvas.height / 2 + 36);
-  context.font = "11px system-ui, sans-serif";
-  context.fillStyle = "rgba(255, 255, 255, 0.75)";
-  context.fillText(
-    "A/D or arrows move | W/Up/Space jump | S/Down drop",
-    canvas.width / 2,
-    canvas.height / 2 + 62,
-  );
-  context.shadowBlur = 0;
+    context.fillText(prompt, canvas.width / 2, canvas.height / 2 + 36);
+    context.font = "11px system-ui, sans-serif";
+    context.fillStyle = "rgba(255, 255, 255, 0.75)";
+    context.fillText(
+      "A/D or arrows move | W/Up/Space jump | S/Down drop",
+      canvas.width / 2,
+      canvas.height / 2 + 62,
+    );
+    context.shadowBlur = 0;
+  }
   context.restore();
 }
 
@@ -1170,6 +1289,7 @@ canvas.addEventListener("click", handleCanvasClick);
 canvas.addEventListener("pointermove", handleCanvasPointerMove);
 canvas.addEventListener("pointerleave", () => {
   restartHovered = false;
+  terminalActionHovered = false;
   canvas.style.cursor = "default";
 });
 requestAnimationFrame(frame);
