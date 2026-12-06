@@ -309,6 +309,11 @@ function update(frameDelta) {
   const maxX = canvas.width - minX - player.size.width;
   player.position.x = Math.max(minX, Math.min(maxX, player.position.x));
 
+  if (playerIntersectsLava()) {
+    transitionTo(GameState.LOSE);
+    return;
+  }
+
   resolvePlatformCollisions(previousPosition);
 }
 
@@ -420,14 +425,30 @@ function drawPlatforms() {
   }
 }
 
+function getLavaSurfaceY(x) {
+  return lava.surfaceY +
+    Math.sin(x * 0.035 + lava.elapsed * 2.2) * 3 +
+    Math.sin(x * 0.075 - lava.elapsed * 1.4) * 1.5;
+}
+
+function playerIntersectsLava() {
+  const left = player.position.x;
+  const right = left + player.size.width;
+  let highestSurfaceY = Infinity;
+
+  for (let x = left; x < right; x += 4) {
+    highestSurfaceY = Math.min(highestSurfaceY, getLavaSurfaceY(x));
+  }
+  highestSurfaceY = Math.min(highestSurfaceY, getLavaSurfaceY(right));
+
+  return player.position.y + player.size.height >= highestSurfaceY;
+}
+
 function drawLava() {
   const traceSurface = () => {
     context.beginPath();
     for (let x = 0; x <= canvas.width; x += 12) {
-      const wave =
-        Math.sin(x * 0.035 + lava.elapsed * 2.2) * 3 +
-        Math.sin(x * 0.075 - lava.elapsed * 1.4) * 1.5;
-      const y = lava.surfaceY + wave;
+      const y = getLavaSurfaceY(x);
       if (x === 0) {
         context.moveTo(x, y);
       } else {
