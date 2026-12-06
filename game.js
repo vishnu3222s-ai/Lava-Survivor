@@ -8,8 +8,8 @@ const GameState = Object.freeze({
 
 const transitions = {
   [GameState.START]: [GameState.LEVEL_1],
-  [GameState.LEVEL_1]: [GameState.LEVEL_2, GameState.WIN, GameState.LOSE],
-  [GameState.LEVEL_2]: [GameState.WIN, GameState.LOSE],
+  [GameState.LEVEL_1]: [GameState.LEVEL_2, GameState.WIN, GameState.LOSE, GameState.START],
+  [GameState.LEVEL_2]: [GameState.WIN, GameState.LOSE, GameState.START],
   [GameState.WIN]: [GameState.START],
   [GameState.LOSE]: [GameState.START],
 };
@@ -90,12 +90,17 @@ const movingBlocks = [
     direction: 1,
   },
 ];
+const restartButton = { x: 260, y: 10, width: 90, height: 40 };
 const dropThroughKeys = new Set(["KeyS", "ArrowDown"]);
 let jumpRequested = false;
 let dropRequested = false;
 let dropThroughTimer = 0;
 let standingPlatform = level1Platforms[0];
 let level2TimeRemaining = level2Duration;
+let maxAltitude = 0;
+let survivalTime = 0;
+let currentLevel = GameState.LEVEL_1;
+let restartHovered = false;
 
 let state = GameState.START;
 let stateTime = 0;
@@ -117,6 +122,8 @@ function resetPlayer(startPlatform = level1Platforms[0]) {
   jumpRequested = false;
   dropRequested = false;
   dropThroughTimer = 0;
+  maxAltitude = 0;
+  survivalTime = 0;
   lava.surfaceY = lava.initialSurfaceY;
   lava.riseSpeed = level1LavaRiseSpeed;
   lava.elapsed = 0;
@@ -135,6 +142,9 @@ function transitionTo(nextState) {
 
   if (nextState === GameState.LEVEL_2) {
     resetPlayer(level2Platforms[0]);
+    currentLevel = GameState.LEVEL_2;
+  } else if (nextState === GameState.LEVEL_1 || nextState === GameState.START) {
+    currentLevel = GameState.LEVEL_1;
   }
   state = nextState;
   stateTime = 0;
@@ -144,6 +154,43 @@ function transitionTo(nextState) {
   } else if (nextState === GameState.LEVEL_1 || nextState === GameState.START) {
     lava.riseSpeed = level1LavaRiseSpeed;
   }
+}
+
+function restartRun() {
+  resetPlayer(level1Platforms[0]);
+  if (state !== GameState.START) {
+    transitionTo(GameState.START);
+  }
+}
+
+function getCanvasPoint(event) {
+  const bounds = canvas.getBoundingClientRect();
+  return {
+    x: (event.clientX - bounds.left) * canvas.width / bounds.width,
+    y: (event.clientY - bounds.top) * canvas.height / bounds.height,
+  };
+}
+
+function isRestartButtonAt(point) {
+  return (
+    point.x >= restartButton.x &&
+    point.x <= restartButton.x + restartButton.width &&
+    point.y >= restartButton.y &&
+    point.y <= restartButton.y + restartButton.height
+  );
+}
+
+function handleCanvasClick(event) {
+  if (isRestartButtonAt(getCanvasPoint(event))) {
+    restartRun();
+    return;
+  }
+  handleInput(event);
+}
+
+function handleCanvasPointerMove(event) {
+  restartHovered = isRestartButtonAt(getCanvasPoint(event));
+  canvas.style.cursor = restartHovered ? "pointer" : "default";
 }
 
 function handleInput(event) {
@@ -341,6 +388,7 @@ function update(frameDelta) {
     return;
   }
 
+  survivalTime += frameDelta;
   lava.surfaceY -= lava.riseSpeed * frameDelta;
   lava.elapsed += frameDelta;
   if (state === GameState.LEVEL_2) {
@@ -405,6 +453,11 @@ function update(frameDelta) {
   }
 
   resolvePlatformCollisions(previousPosition);
+  const altitude = Math.max(
+    0,
+    groundY - player.position.y - player.size.height,
+  );
+  maxAltitude = Math.max(maxAltitude, altitude);
 }
 
 function drawWall(points, color) {
@@ -556,7 +609,7 @@ function getLavaSurfaceY(x) {
     Math.sin(x * 0.075 - lava.elapsed * 1.4) * 1.5;
 }
 
-function playerIntersectsLava() {
+function getLavaClearance() {
   const left = player.position.x;
   const right = left + player.size.width;
   let highestSurfaceY = Infinity;
@@ -566,7 +619,11 @@ function playerIntersectsLava() {
   }
   highestSurfaceY = Math.min(highestSurfaceY, getLavaSurfaceY(right));
 
-  return player.position.y + player.size.height >= highestSurfaceY;
+  return highestSurfaceY - (player.position.y + player.size.height);
+}
+
+function playerIntersectsLava() {
+  return getLavaClearance() <= 0;
 }
 
 function drawLava() {
@@ -661,6 +718,72 @@ function drawPlayer() {
   context.restore();
 }
 
+function drawHud() {
+  context.save();
+  context.fillStyle = "rgba(14, 12, 18, 0.88)";
+  context.strokeStyle = "rgba(255, 190, 123, 0.55)";
+  context.lineWidth = 1;
+  context.fillRect(10, 10, 238, 50);
+  context.strokeRect(10, 10, 238, 50);
+
+  context.textAlign = "left";
+  context.font = "bold 12px system-ui, sans-serif";
+  context.fillStyle = "#ffe1b5";
+  context.fillText(currentLevel.replace("_", " "), 18, 28);
+  context.font = "11px system-ui, sans-serif";
+  context.fillStyle = currentLevel === GameState.LEVEL_2 &&
+      level2TimeRemaining <= 10
+    ? "#ff7652"
+    : "#fff";
+  context.fillText(
+    currentLevel === GameState.LEVEL_2
+      ? `TIME ${Math.ceil(level2TimeRemaining)}s`
+      : `SURV ${Math.floor(survivalTime)}s`,
+    18,
+    48,
+  );
+
+  context.textAlign = "right";
+  context.fillStyle = "#fff";
+  context.fillText(`ALT ${Math.floor(maxAltitude)}px`, 238, 48);
+
+  context.fillStyle = restartHovered ? "#f28a4b" : "#7f3b35";
+  context.strokeStyle = restartHovered ? "#ffd28c" : "#d37a54";
+  context.fillRect(
+    restartButton.x,
+    restartButton.y,
+    restartButton.width,
+    restartButton.height,
+  );
+  context.strokeRect(
+    restartButton.x,
+    restartButton.y,
+    restartButton.width,
+    restartButton.height,
+  );
+  context.textAlign = "center";
+  context.font = "bold 12px system-ui, sans-serif";
+  context.fillStyle = "#fff";
+  context.fillText(
+    "RESTART",
+    restartButton.x + restartButton.width / 2,
+    restartButton.y + 25,
+  );
+
+  const lavaClearance = getLavaClearance();
+  if (
+    (state === GameState.LEVEL_1 || state === GameState.LEVEL_2) &&
+    lavaClearance <= 48
+  ) {
+    context.fillStyle = lavaClearance <= 20 ? "#ff573d" : "#ffbd62";
+    context.font = "bold 13px system-ui, sans-serif";
+    context.shadowColor = "#8c1f16";
+    context.shadowBlur = 8;
+    context.fillText("LAVA NEAR", canvas.width / 2, 82);
+  }
+  context.restore();
+}
+
 function render() {
   context.clearRect(0, 0, canvas.width, canvas.height);
   drawCavern();
@@ -668,19 +791,7 @@ function render() {
   drawMovingBlocks();
   drawPlayer();
   drawLava();
-
-  if (state === GameState.LEVEL_2) {
-    context.save();
-    context.textAlign = "center";
-    context.font = "bold 16px system-ui, sans-serif";
-    context.fillStyle = level2TimeRemaining <= 10 ? "#ff7652" : "#ffe1b5";
-    context.fillText(
-      `TIME ${Math.ceil(level2TimeRemaining)}s`,
-      canvas.width / 2,
-      34,
-    );
-    context.restore();
-  }
+  drawHud();
 
   context.textAlign = "center";
   context.fillStyle = "#fff";
@@ -722,5 +833,10 @@ function frame(timestamp) {
 document.addEventListener("keydown", handleKeyDown);
 document.addEventListener("keyup", handleKeyUp);
 window.addEventListener("blur", clearHeldKeys);
-canvas.addEventListener("click", handleInput);
+canvas.addEventListener("click", handleCanvasClick);
+canvas.addEventListener("pointermove", handleCanvasPointerMove);
+canvas.addEventListener("pointerleave", () => {
+  restartHovered = false;
+  canvas.style.cursor = "default";
+});
 requestAnimationFrame(frame);
