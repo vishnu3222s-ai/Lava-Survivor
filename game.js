@@ -158,29 +158,68 @@ function landOnPlatform(platform) {
   }
 }
 
-function resolvePlatformCollisions(previousPosition) {
+function getLandingContact(previousPosition, platform) {
   const previousBottom = previousPosition.y + player.size.height;
   const currentBottom = player.position.y + player.size.height;
+
+  if (
+    currentBottom < previousBottom ||
+    previousBottom > platform.y ||
+    currentBottom < platform.y
+  ) {
+    return null;
+  }
+
+  if (previousBottom === platform.y) {
+    const overlapsX =
+      player.position.x < platform.x + platform.width &&
+      player.position.x + player.size.width > platform.x;
+    return overlapsX ? player.position.x : null;
+  }
+
+  const impactTime = (platform.y - previousBottom) / (currentBottom - previousBottom);
+  const impactX =
+    previousPosition.x + (player.position.x - previousPosition.x) * impactTime;
+  const overlapsAtImpact =
+    impactX < platform.x + platform.width &&
+    impactX + player.size.width > platform.x;
+
+  return overlapsAtImpact ? impactX : null;
+}
+
+function resolvePlatformCollisions(previousPosition) {
   const previousTop = previousPosition.y;
   const currentTop = player.position.y;
 
   for (const platform of platforms) {
+    const landingX = getLandingContact(previousPosition, platform);
     const overlapsX =
       player.position.x < platform.x + platform.width &&
       player.position.x + player.size.width > platform.x;
 
     if (platform.type !== PlatformType.STATIC) {
-      if (
-        dropThroughTimer === 0 &&
-        player.velocity.y >= 0 &&
-        previousBottom <= platform.y &&
-        currentBottom >= platform.y &&
-        overlapsX
-      ) {
+      if (dropThroughTimer === 0 && landingX !== null) {
+        if (
+          player.position.x + player.size.width <= platform.x ||
+          player.position.x >= platform.x + platform.width
+        ) {
+          player.position.x = landingX;
+        }
         landOnPlatform(platform);
         return;
       }
       continue;
+    }
+
+    if (landingX !== null) {
+      if (
+        player.position.x + player.size.width <= platform.x ||
+        player.position.x >= platform.x + platform.width
+      ) {
+        player.position.x = landingX;
+      }
+      landOnPlatform(platform);
+      return;
     }
 
     const overlapsY =
@@ -188,11 +227,6 @@ function resolvePlatformCollisions(previousPosition) {
       player.position.y + player.size.height > platform.y;
     if (!overlapsX || !overlapsY) {
       continue;
-    }
-
-    if (player.velocity.y >= 0 && previousBottom <= platform.y) {
-      landOnPlatform(platform);
-      return;
     }
 
     if (player.velocity.y < 0 && previousTop >= platform.y + platform.height) {
