@@ -35,6 +35,7 @@ const jumpKeys = new Set(["KeyW", "ArrowUp", "Space"]);
 const moveSpeed = 220;
 const gravity = 1100;
 const jumpSpeed = 420;
+const terminalVelocity = 700;
 const groundY = canvas.height - 76;
 let jumpRequested = false;
 
@@ -119,8 +120,11 @@ function update(frameDelta) {
   jumpRequested = false;
 
   player.position.x += player.velocity.x * frameDelta;
+  player.velocity.y = Math.min(
+    player.velocity.y + gravity * frameDelta,
+    terminalVelocity,
+  );
   player.position.y += player.velocity.y * frameDelta;
-  player.velocity.y += gravity * frameDelta;
 
   const minX = 60;
   const maxX = canvas.width - minX - player.size.width;
