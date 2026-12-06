@@ -29,6 +29,13 @@ const player = {
   airborne: false,
 };
 
+const lava = {
+  initialSurfaceY: canvas.height - 20,
+  surfaceY: canvas.height - 20,
+  riseSpeed: 8,
+  elapsed: 0,
+};
+
 const heldKeys = new Set();
 const movementKeys = new Set(["KeyA", "KeyD", "ArrowLeft", "ArrowRight"]);
 const jumpKeys = new Set(["KeyW", "ArrowUp", "Space"]);
@@ -74,6 +81,8 @@ function resetPlayer() {
   jumpRequested = false;
   dropRequested = false;
   dropThroughTimer = 0;
+  lava.surfaceY = lava.initialSurfaceY;
+  lava.elapsed = 0;
   heldKeys.clear();
 }
 
@@ -257,6 +266,9 @@ function update(frameDelta) {
     return;
   }
 
+  lava.surfaceY -= lava.riseSpeed * frameDelta;
+  lava.elapsed += frameDelta;
+
   const movingLeft = heldKeys.has("KeyA") || heldKeys.has("ArrowLeft");
   const movingRight = heldKeys.has("KeyD") || heldKeys.has("ArrowRight");
   player.velocity.x = (Number(movingRight) - Number(movingLeft)) * moveSpeed;
@@ -408,6 +420,45 @@ function drawPlatforms() {
   }
 }
 
+function drawLava() {
+  const traceSurface = () => {
+    context.beginPath();
+    for (let x = 0; x <= canvas.width; x += 12) {
+      const wave =
+        Math.sin(x * 0.035 + lava.elapsed * 2.2) * 3 +
+        Math.sin(x * 0.075 - lava.elapsed * 1.4) * 1.5;
+      const y = lava.surfaceY + wave;
+      if (x === 0) {
+        context.moveTo(x, y);
+      } else {
+        context.lineTo(x, y);
+      }
+    }
+  };
+
+  context.save();
+  traceSurface();
+  context.lineTo(canvas.width, canvas.height);
+  context.lineTo(0, canvas.height);
+  context.closePath();
+
+  const glow = context.createLinearGradient(0, lava.surfaceY - 12, 0, canvas.height);
+  glow.addColorStop(0, "#ffb04a");
+  glow.addColorStop(0.08, "#ff642b");
+  glow.addColorStop(0.42, "#c52c1e");
+  glow.addColorStop(1, "#57111d");
+  context.fillStyle = glow;
+  context.fill();
+
+  traceSurface();
+  context.strokeStyle = "#ffb65c";
+  context.lineWidth = 2;
+  context.shadowColor = "#ff542e";
+  context.shadowBlur = 16;
+  context.stroke();
+  context.restore();
+}
+
 function drawPlayer() {
   const { x, y } = player.position;
   const { width, height } = player.size;
@@ -469,6 +520,7 @@ function render() {
   drawCavern();
   drawPlatforms();
   drawPlayer();
+  drawLava();
   context.textAlign = "center";
   context.fillStyle = "#fff";
   context.font = "bold 28px system-ui, sans-serif";
