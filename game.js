@@ -37,12 +37,45 @@ const gravity = 1100;
 const jumpSpeed = 420;
 const terminalVelocity = 700;
 const groundY = canvas.height - 76;
+const PlatformType = Object.freeze({
+  STATIC: "static",
+  ONE_WAY: "one-way",
+  GOAL: "goal",
+});
+const platforms = [
+  { id: "ground", type: PlatformType.STATIC, x: 56, y: groundY, width: 248, height: 12 },
+  { id: "ledge-1", type: PlatformType.STATIC, x: 72, y: 500, width: 96, height: 10 },
+  { id: "ledge-2", type: PlatformType.ONE_WAY, x: 192, y: 436, width: 96, height: 10 },
+  { id: "ledge-3", type: PlatformType.ONE_WAY, x: 72, y: 372, width: 96, height: 10 },
+  { id: "ledge-4", type: PlatformType.ONE_WAY, x: 192, y: 308, width: 96, height: 10 },
+  { id: "ledge-5", type: PlatformType.ONE_WAY, x: 72, y: 244, width: 96, height: 10 },
+  { id: "ledge-6", type: PlatformType.ONE_WAY, x: 192, y: 180, width: 96, height: 10 },
+  { id: "summit", type: PlatformType.GOAL, x: 124, y: 116, width: 112, height: 12 },
+];
+const dropThroughKeys = new Set(["KeyS", "ArrowDown"]);
 let jumpRequested = false;
+let dropRequested = false;
+let dropThroughTimer = 0;
+let standingPlatform = platforms[0];
 
 let state = GameState.START;
 let stateTime = 0;
 let lastFrameTime = null;
 let deltaTime = 0;
+
+function resetPlayer() {
+  player.position.x = (canvas.width - player.size.width) / 2;
+  player.position.y = groundY - player.size.height;
+  player.velocity.x = 0;
+  player.velocity.y = 0;
+  player.grounded = true;
+  player.airborne = false;
+  standingPlatform = platforms[0];
+  jumpRequested = false;
+  dropRequested = false;
+  dropThroughTimer = 0;
+  heldKeys.clear();
+}
 
 function transitionTo(nextState) {
   if (!transitions[state].includes(nextState)) {
@@ -70,19 +103,31 @@ function handleInput(event) {
   } else if (state === GameState.LEVEL_2) {
     transitionTo(GameState.WIN);
   } else {
+    resetPlayer();
     transitionTo(GameState.START);
   }
 }
 
 function handleKeyDown(event) {
-  if (movementKeys.has(event.code) || jumpKeys.has(event.code)) {
+  if (
+    movementKeys.has(event.code) ||
+    jumpKeys.has(event.code) ||
+    dropThroughKeys.has(event.code)
+  ) {
     event.preventDefault();
-    if (
-      !heldKeys.has(event.code) &&
-      jumpKeys.has(event.code) &&
-      (state === GameState.LEVEL_1 || state === GameState.LEVEL_2)
-    ) {
-      jumpRequested = true;
+    if (!heldKeys.has(event.code)) {
+      if (
+        jumpKeys.has(event.code) &&
+        (state === GameState.LEVEL_1 || state === GameState.LEVEL_2)
+      ) {
+        jumpRequested = true;
+      } else if (
+        dropThroughKeys.has(event.code) &&
+        (state === GameState.LEVEL_1 || state === GameState.LEVEL_2) &&
+        standingPlatform?.type === PlatformType.ONE_WAY
+      ) {
+        dropRequested = true;
+      }
     }
     heldKeys.add(event.code);
     return;
@@ -98,6 +143,76 @@ function handleKeyUp(event) {
 function clearHeldKeys() {
   heldKeys.clear();
   jumpRequested = false;
+  dropRequested = false;
+}
+
+function landOnPlatform(platform) {
+  player.position.y = platform.y - player.size.height;
+  player.velocity.y = 0;
+  player.grounded = true;
+  player.airborne = false;
+  standingPlatform = platform;
+
+  if (platform.type === PlatformType.GOAL && state === GameState.LEVEL_2) {
+    transitionTo(GameState.WIN);
+  }
+}
+
+function resolvePlatformCollisions(previousPosition) {
+  const previousBottom = previousPosition.y + player.size.height;
+  const currentBottom = player.position.y + player.size.height;
+  const previousTop = previousPosition.y;
+  const currentTop = player.position.y;
+
+  for (const platform of platforms) {
+    const overlapsX =
+      player.position.x < platform.x + platform.width &&
+      player.position.x + player.size.width > platform.x;
+
+    if (platform.type !== PlatformType.STATIC) {
+      if (
+        dropThroughTimer === 0 &&
+        player.velocity.y >= 0 &&
+        previousBottom <= platform.y &&
+        currentBottom >= platform.y &&
+        overlapsX
+      ) {
+        landOnPlatform(platform);
+        return;
+      }
+      continue;
+    }
+
+    const overlapsY =
+      player.position.y < platform.y + platform.height &&
+      player.position.y + player.size.height > platform.y;
+    if (!overlapsX || !overlapsY) {
+      continue;
+    }
+
+    if (player.velocity.y >= 0 && previousBottom <= platform.y) {
+      landOnPlatform(platform);
+      return;
+    }
+
+    if (player.velocity.y < 0 && previousTop >= platform.y + platform.height) {
+      player.position.y = platform.y + platform.height;
+      player.velocity.y = 0;
+      standingPlatform = null;
+      return;
+    }
+
+    if (player.velocity.x > 0 && previousPosition.x + player.size.width <= platform.x) {
+      player.position.x = platform.x - player.size.width;
+      player.velocity.x = 0;
+    } else if (
+      player.velocity.x < 0 &&
+      previousPosition.x >= platform.x + platform.width
+    ) {
+      player.position.x = platform.x + platform.width;
+      player.velocity.x = 0;
+    }
+  }
 }
 
 function update(frameDelta) {
@@ -112,13 +227,31 @@ function update(frameDelta) {
   const movingRight = heldKeys.has("KeyD") || heldKeys.has("ArrowRight");
   player.velocity.x = (Number(movingRight) - Number(movingLeft)) * moveSpeed;
 
+  const previousPosition = { ...player.position };
   if (jumpRequested && player.grounded) {
     player.velocity.y = -jumpSpeed;
     player.grounded = false;
     player.airborne = true;
+    standingPlatform = null;
+  } else if (
+    dropRequested &&
+    player.grounded &&
+    standingPlatform?.type === PlatformType.ONE_WAY
+  ) {
+    player.position.y += 4;
+    player.velocity.y = 100;
+    player.grounded = false;
+    player.airborne = true;
+    standingPlatform = null;
+    dropThroughTimer = 0.2;
   }
   jumpRequested = false;
+  dropRequested = false;
+  dropThroughTimer = Math.max(0, dropThroughTimer - frameDelta);
 
+  player.grounded = false;
+  player.airborne = true;
+  standingPlatform = null;
   player.position.x += player.velocity.x * frameDelta;
   player.velocity.y = Math.min(
     player.velocity.y + gravity * frameDelta,
@@ -130,13 +263,7 @@ function update(frameDelta) {
   const maxX = canvas.width - minX - player.size.width;
   player.position.x = Math.max(minX, Math.min(maxX, player.position.x));
 
-  const floor = groundY - player.size.height;
-  if (player.position.y >= floor) {
-    player.position.y = floor;
-    player.velocity.y = 0;
-    player.grounded = true;
-    player.airborne = false;
-  }
+  resolvePlatformCollisions(previousPosition);
 }
 
 function drawWall(points, color) {
@@ -230,6 +357,23 @@ function drawCavern() {
   context.stroke();
 }
 
+function drawPlatforms() {
+  for (const platform of platforms) {
+    const isGoal = platform.type === PlatformType.GOAL;
+    const isOneWay = platform.type === PlatformType.ONE_WAY;
+    context.save();
+    if (isGoal) {
+      context.shadowColor = "#ffb24c";
+      context.shadowBlur = 14;
+    }
+    context.fillStyle = isGoal ? "#58382c" : isOneWay ? "#392b30" : "#34313a";
+    context.fillRect(platform.x, platform.y, platform.width, platform.height);
+    context.fillStyle = isGoal ? "#ffc56b" : isOneWay ? "#e68a50" : "#a86a4c";
+    context.fillRect(platform.x, platform.y, platform.width, 3);
+    context.restore();
+  }
+}
+
 function drawPlayer() {
   const { x, y } = player.position;
   const { width, height } = player.size;
@@ -289,6 +433,7 @@ function drawPlayer() {
 function render() {
   context.clearRect(0, 0, canvas.width, canvas.height);
   drawCavern();
+  drawPlatforms();
   drawPlayer();
   context.textAlign = "center";
   context.fillStyle = "#fff";
@@ -304,6 +449,13 @@ function render() {
       ? "Press Enter to begin"
       : "Press Enter to continue";
   context.fillText(prompt, canvas.width / 2, canvas.height / 2 + 36);
+  context.font = "11px system-ui, sans-serif";
+  context.fillStyle = "rgba(255, 255, 255, 0.75)";
+  context.fillText(
+    "A/D or arrows move | W/Up/Space jump | S/Down drop",
+    canvas.width / 2,
+    canvas.height / 2 + 62,
+  );
   context.shadowBlur = 0;
 }
 
