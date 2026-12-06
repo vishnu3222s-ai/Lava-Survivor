@@ -32,6 +32,8 @@ const player = {
 const level1LavaRiseSpeed = 2;
 const level2LavaRiseSpeed = 14;
 const level2Duration = 25;
+const level1JumpSpeed = 420;
+const level2JumpSpeed = 370;
 const lava = {
   initialSurfaceY: canvas.height - 20,
   surfaceY: canvas.height - 20,
@@ -44,7 +46,6 @@ const movementKeys = new Set(["KeyA", "KeyD", "ArrowLeft", "ArrowRight"]);
 const jumpKeys = new Set(["KeyW", "ArrowUp", "Space"]);
 const moveSpeed = 220;
 const gravity = 1100;
-const jumpSpeed = 420;
 const terminalVelocity = 700;
 const groundY = canvas.height - 76;
 const PlatformType = Object.freeze({
@@ -52,7 +53,7 @@ const PlatformType = Object.freeze({
   ONE_WAY: "one-way",
   GOAL: "goal",
 });
-const platforms = [
+const level1Platforms = [
   { id: "ground", type: PlatformType.STATIC, x: 56, y: groundY, width: 248, height: 12 },
   { id: "ledge-1", type: PlatformType.ONE_WAY, x: 64, y: 508, width: 150, height: 10 },
   { id: "ledge-2", type: PlatformType.ONE_WAY, x: 146, y: 452, width: 150, height: 10 },
@@ -63,16 +64,28 @@ const platforms = [
   { id: "ledge-7", type: PlatformType.ONE_WAY, x: 64, y: 172, width: 150, height: 10 },
   { id: "summit", type: PlatformType.GOAL, x: 124, y: 116, width: 112, height: 12 },
 ];
+const level2Platforms = [
+  { id: "ground", type: PlatformType.STATIC, x: 56, y: groundY, width: 248, height: 12 },
+  { id: "ledge-1", type: PlatformType.ONE_WAY, x: 126, y: 514, width: 86, height: 10 },
+  { id: "ledge-2", type: PlatformType.ONE_WAY, x: 196, y: 464, width: 72, height: 10 },
+  { id: "ledge-3", type: PlatformType.ONE_WAY, x: 96, y: 414, width: 72, height: 10 },
+  { id: "ledge-4", type: PlatformType.ONE_WAY, x: 196, y: 364, width: 72, height: 10 },
+  { id: "ledge-5", type: PlatformType.ONE_WAY, x: 96, y: 314, width: 72, height: 10 },
+  { id: "ledge-6", type: PlatformType.ONE_WAY, x: 196, y: 264, width: 72, height: 10 },
+  { id: "ledge-7", type: PlatformType.ONE_WAY, x: 96, y: 214, width: 72, height: 10 },
+  { id: "ledge-8", type: PlatformType.ONE_WAY, x: 196, y: 164, width: 72, height: 10 },
+  { id: "summit", type: PlatformType.GOAL, x: 140, y: 114, width: 80, height: 12 },
+];
 const movingBlocks = [
   {
     id: "swinging-stone",
-    initialX: 112,
-    x: 112,
+    initialX: 72,
+    x: 72,
     y: 250,
-    width: 42,
+    width: 38,
     height: 24,
-    minX: 112,
-    maxX: 206,
+    minX: 72,
+    maxX: 122,
     speed: 72,
     direction: 1,
   },
@@ -81,7 +94,7 @@ const dropThroughKeys = new Set(["KeyS", "ArrowDown"]);
 let jumpRequested = false;
 let dropRequested = false;
 let dropThroughTimer = 0;
-let standingPlatform = platforms[0];
+let standingPlatform = level1Platforms[0];
 let level2TimeRemaining = level2Duration;
 
 let state = GameState.START;
@@ -89,14 +102,18 @@ let stateTime = 0;
 let lastFrameTime = null;
 let deltaTime = 0;
 
-function resetPlayer() {
-  player.position.x = (canvas.width - player.size.width) / 2;
-  player.position.y = groundY - player.size.height;
+function getCurrentPlatforms() {
+  return state === GameState.LEVEL_2 ? level2Platforms : level1Platforms;
+}
+
+function resetPlayer(startPlatform = level1Platforms[0]) {
+  player.position.x = startPlatform.x + (startPlatform.width - player.size.width) / 2;
+  player.position.y = startPlatform.y - player.size.height;
   player.velocity.x = 0;
   player.velocity.y = 0;
   player.grounded = true;
   player.airborne = false;
-  standingPlatform = platforms[0];
+  standingPlatform = startPlatform;
   jumpRequested = false;
   dropRequested = false;
   dropThroughTimer = 0;
@@ -116,6 +133,9 @@ function transitionTo(nextState) {
     return;
   }
 
+  if (nextState === GameState.LEVEL_2) {
+    resetPlayer(level2Platforms[0]);
+  }
   state = nextState;
   stateTime = 0;
   if (nextState === GameState.LEVEL_2) {
@@ -231,7 +251,7 @@ function resolvePlatformCollisions(previousPosition) {
   const previousTop = previousPosition.y;
   const currentTop = player.position.y;
 
-  for (const platform of platforms) {
+  for (const platform of getCurrentPlatforms()) {
     const landingX = getLandingContact(previousPosition, platform);
     const overlapsX =
       player.position.x < platform.x + platform.width &&
@@ -338,7 +358,9 @@ function update(frameDelta) {
 
   const previousPosition = { ...player.position };
   if (jumpRequested && player.grounded) {
-    player.velocity.y = -jumpSpeed;
+    player.velocity.y = -(
+      state === GameState.LEVEL_2 ? level2JumpSpeed : level1JumpSpeed
+    );
     player.grounded = false;
     player.airborne = true;
     standingPlatform = null;
@@ -477,7 +499,7 @@ function drawCavern() {
 }
 
 function drawPlatforms() {
-  for (const platform of platforms) {
+  for (const platform of getCurrentPlatforms()) {
     const isGoal = platform.type === PlatformType.GOAL;
     const isOneWay = platform.type === PlatformType.ONE_WAY;
     context.save();
