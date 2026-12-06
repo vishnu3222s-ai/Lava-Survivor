@@ -54,6 +54,11 @@ const lavaBubbles = Array.from({ length: 10 }, (_, index) => {
 const visualParticles = [];
 const screenShake = { remaining: 0, duration: 0.45, intensity: 8 };
 let emberSpawnTimer = 0;
+let audioContext = null;
+let rumbleOscillator = null;
+let rumbleGain = null;
+let rumbleUpdateTimer = 0;
+let audioUnavailable = false;
 
 const heldKeys = new Set();
 const movementKeys = new Set(["KeyA", "KeyD", "ArrowLeft", "ArrowRight"]);
@@ -121,6 +126,142 @@ let stateTime = 0;
 let lastFrameTime = null;
 let deltaTime = 0;
 
+function initializeAudio() {
+  if (audioUnavailable) {
+    return;
+  }
+
+  if (!audioContext) {
+    const AudioContextConstructor =
+      window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextConstructor) {
+      audioUnavailable = true;
+      console.warn("Web Audio API is unavailable; sound effects are disabled.");
+      return;
+    }
+
+    audioContext = new AudioContextConstructor();
+    rumbleOscillator = audioContext.createOscillator();
+    rumbleOscillator.type = "sawtooth";
+    rumbleOscillator.frequency.value = 48;
+
+    const rumbleFilter = audioContext.createBiquadFilter();
+    rumbleFilter.type = "lowpass";
+    rumbleFilter.frequency.value = 125;
+
+    rumbleGain = audioContext.createGain();
+    rumbleGain.gain.value = 0;
+    rumbleOscillator.connect(rumbleFilter);
+    rumbleFilter.connect(rumbleGain);
+    rumbleGain.connect(audioContext.destination);
+    rumbleOscillator.start();
+  }
+
+  if (audioContext.state === "suspended") {
+    audioContext.resume().catch((error) => {
+      console.warn("Unable to resume the Web Audio context:", error);
+    });
+  }
+}
+
+function playTone({
+  frequency,
+  endFrequency = frequency,
+  duration,
+  waveform = "sine",
+  volume = 0.05,
+  delay = 0,
+}) {
+  if (!audioContext) {
+    return;
+  }
+
+  const startTime = audioContext.currentTime + delay;
+  const oscillator = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+  oscillator.type = waveform;
+  oscillator.frequency.setValueAtTime(frequency, startTime);
+  oscillator.frequency.exponentialRampToValueAtTime(
+    Math.max(1, endFrequency),
+    startTime + duration,
+  );
+  gain.gain.setValueAtTime(0.0001, startTime);
+  gain.gain.exponentialRampToValueAtTime(volume, startTime + 0.015);
+  gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+  oscillator.connect(gain);
+  gain.connect(audioContext.destination);
+  oscillator.start(startTime);
+  oscillator.stop(startTime + duration + 0.02);
+}
+
+function playJumpSound() {
+  playTone({
+    frequency: 220,
+    endFrequency: 390,
+    duration: 0.13,
+    waveform: "triangle",
+    volume: 0.035,
+  });
+}
+
+function playLandingSound() {
+  playTone({
+    frequency: 125,
+    endFrequency: 72,
+    duration: 0.12,
+    waveform: "triangle",
+    volume: 0.045,
+  });
+}
+
+function playWinChime() {
+  [523, 659, 784].forEach((frequency, index) => {
+    playTone({
+      frequency,
+      duration: 0.3,
+      waveform: "sine",
+      volume: 0.055,
+      delay: index * 0.13,
+    });
+  });
+}
+
+function playLoseChime() {
+  [330, 247, 165].forEach((frequency, index) => {
+    playTone({
+      frequency,
+      endFrequency: frequency * 0.82,
+      duration: 0.24,
+      waveform: "triangle",
+      volume: 0.05,
+      delay: index * 0.15,
+    });
+  });
+}
+
+function updateLavaRumble(frameDelta) {
+  if (!audioContext || !rumbleOscillator || !rumbleGain) {
+    return;
+  }
+
+  rumbleUpdateTimer -= frameDelta;
+  if (rumbleUpdateTimer > 0) {
+    return;
+  }
+  rumbleUpdateTimer = 0.12;
+
+  const isActive = state === GameState.LEVEL_1 || state === GameState.LEVEL_2;
+  const clearance = isActive ? getLavaClearance() : 320;
+  const proximity = Math.max(0, Math.min(1, 1 - clearance / 320));
+  const isLevel2 = state === GameState.LEVEL_2;
+  const levelBoost = isLevel2 ? 0.006 : 0;
+  const targetGain = isActive ? 0.006 + proximity * 0.018 + levelBoost : 0;
+  const targetFrequency = 42 + proximity * 28 + (isLevel2 ? 6 : 0);
+  const now = audioContext.currentTime;
+  rumbleGain.gain.setTargetAtTime(targetGain, now, 0.3);
+  rumbleOscillator.frequency.setTargetAtTime(targetFrequency, now, 0.3);
+}
+
 function getCurrentPlatforms() {
   return state === GameState.LEVEL_2 ? level2Platforms : level1Platforms;
 }
@@ -168,6 +309,11 @@ function transitionTo(nextState) {
   }
   state = nextState;
   stateTime = 0;
+  if (nextState === GameState.WIN) {
+    playWinChime();
+  } else if (nextState === GameState.LOSE) {
+    playLoseChime();
+  }
   if (nextState === GameState.LEVEL_2) {
     level2TimeRemaining = level2Duration;
     lava.riseSpeed = level2LavaRiseSpeed;
@@ -201,6 +347,7 @@ function isRestartButtonAt(point) {
 }
 
 function handleCanvasClick(event) {
+  initializeAudio();
   if (isRestartButtonAt(getCanvasPoint(event))) {
     restartRun();
     return;
@@ -236,6 +383,7 @@ function handleInput(event) {
 }
 
 function handleKeyDown(event) {
+  initializeAudio();
   if (
     movementKeys.has(event.code) ||
     jumpKeys.has(event.code) ||
@@ -285,6 +433,7 @@ function landOnPlatform(platform, wasGrounded) {
       player.position.x + player.size.width / 2,
       platform.y,
     );
+    playLandingSound();
   }
 
   if (platform.type === PlatformType.GOAL) {
@@ -467,6 +616,7 @@ function updateVisualEffects(frameDelta) {
 function update(frameDelta) {
   stateTime += frameDelta;
   updateVisualEffects(frameDelta);
+  updateLavaRumble(frameDelta);
 
   if (state !== GameState.LEVEL_1 && state !== GameState.LEVEL_2) {
     player.velocity.x = 0;
@@ -491,6 +641,7 @@ function update(frameDelta) {
   const previousPosition = { ...player.position };
   const wasGrounded = player.grounded;
   if (jumpRequested && player.grounded) {
+    playJumpSound();
     spawnDustPuff(
       player.position.x + player.size.width / 2,
       player.position.y + player.size.height,
