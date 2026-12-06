@@ -8,7 +8,7 @@ const GameState = Object.freeze({
 
 const transitions = {
   [GameState.START]: [GameState.LEVEL_1],
-  [GameState.LEVEL_1]: [GameState.LEVEL_2, GameState.LOSE],
+  [GameState.LEVEL_1]: [GameState.LEVEL_2, GameState.WIN, GameState.LOSE],
   [GameState.LEVEL_2]: [GameState.WIN, GameState.LOSE],
   [GameState.WIN]: [GameState.START],
   [GameState.LOSE]: [GameState.START],
@@ -162,7 +162,7 @@ function landOnPlatform(platform) {
   player.airborne = false;
   standingPlatform = platform;
 
-  if (platform.type === PlatformType.GOAL && state === GameState.LEVEL_2) {
+  if (platform.type === PlatformType.GOAL) {
     transitionTo(GameState.WIN);
   }
 }
